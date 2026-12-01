@@ -19,6 +19,7 @@ import (
 
 	"pocketlab/internal/aiconfig"
 	"pocketlab/internal/androiddrv"
+	"pocketlab/internal/applib"
 	"pocketlab/internal/avcapture"
 	"pocketlab/internal/brand"
 	"pocketlab/internal/config"
@@ -345,6 +346,11 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 			deps.Flows = flows.Routes()
 			flowsSvc = flows
 		}
+	}
+	if lib, lerr := applib.New(filepath.Join(stateDir, "app-library")); lerr != nil {
+		log.Printf("app library: %v", lerr)
+	} else {
+		deps.AppLibrary = lib
 	}
 	if nodeStore != nil {
 		deps.Nodes = nodeStore.Routes()

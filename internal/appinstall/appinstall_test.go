@@ -165,3 +165,44 @@ func TestNotAZip(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestInspectMatchesPrepare(t *testing.T) {
+	info := plistFor
+	cases := map[string]map[string]string{
+		"apk":        {"a.apk": "x"},
+		"ipa":        {"a.ipa": "x"},
+		"simapp":     {"My.app/Info.plist": info("iPhoneSimulator"), "My.app/bin": "x"},
+		"devapp":     {"Payload/My.app/Info.plist": info("iPhoneOS")},
+		"noplist":    {"My.app/bin": "x"},
+		"two apks":   {"a.apk": "x", "b.apk": "x"},
+		"nothing":    {"r.txt": "x"},
+		"app + ipa":  {"My.app/Info.plist": info("iPhoneSimulator"), "a.ipa": "x"},
+		"apk + app":  {"a.apk": "x", "My.app/Info.plist": info("iPhoneSimulator")},
+		"macos junk": {"__MACOSX/._a.apk": "x", "a.apk": "x"},
+	}
+	for name, files := range cases {
+		z := mkZip(t, files)
+		got, err := Inspect(z)
+		can := map[Target]bool{}
+		if err == nil {
+			for _, tg := range got.Targets {
+				can[tg] = true
+			}
+		}
+		for _, tg := range []Target{Android, IOSDevice, IOSSimulator} {
+			p, perr := Prepare(z, tg)
+			if perr == nil {
+				p.Cleanup()
+			}
+			if (perr == nil) != can[tg] {
+				t.Errorf("%s/%s: Prepare ok=%v but Inspect says %v (%v)", name, tg, perr == nil, can[tg], err)
+			}
+		}
+	}
+	if i, err := Inspect("x.apk"); err != nil || i.Kind != "apk" {
+		t.Errorf("apk: %v %v", i, err)
+	}
+	if _, err := Inspect("x.txt"); err == nil {
+		t.Error("txt must fail")
+	}
+}

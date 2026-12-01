@@ -170,6 +170,12 @@
         <button id="apkBtn" class="btn sm" title="Install an .apk, .ipa or a .zip containing an .apk / .ipa / .app">Install app&hellip;</button>
         <button id="appsRefresh" class="btn sm">Reload</button></div>
       <p id="installMsg" class="muted" hidden></p>
+      <div class="col-head lib-head"><h3>App library</h3>
+        <span class="muted grow">Stored on the server. Add once, install on any compatible device.</span>
+        <input id="libFile" type="file" accept=".apk,.ipa,.zip" hidden>
+        <button id="libAddBtn" class="btn sm">Add to library&hellip;</button></div>
+      <p id="libMsg" class="muted" hidden></p>
+      <ul id="libList" class="app-list lib-list"></ul>
       <p id="appsMsg" class="muted"></p>
       <ul id="appList" class="app-list"></ul>
     </div>

@@ -534,3 +534,10 @@ body:not(.hide-details) .st .raw{display:inline} body:not(.hide-details) .st .co
 .upd-row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px}
 .upd-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
 .upd-result{color:var(--mut);font-size:12.5px}
+
+.lib-head{margin-top:10px}.lib-head h3{margin:0;font-size:13px}
+.lib-list{margin-bottom:12px}
+.lib-list li.dim .n{opacity:.55}
+.lib-list .tg{background:#173a2b;color:var(--ok);border-radius:4px;padding:0 5px;font-size:10px;text-transform:uppercase;white-space:nowrap}
+.lib-list .tg.ios-device,.lib-list .tg.ios-simulator{background:#1e2a4a;color:#93c5fd}
+.lib-list .sz{color:var(--mut);font-size:11px;white-space:nowrap}

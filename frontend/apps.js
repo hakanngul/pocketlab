@@ -77,7 +77,96 @@
     if (f) installApk(f);
   });
 
+
+  // ---- App library (server-side store; install on any compatible device) ----
+  var lib = [];
+  var TG_LABEL = { 'android': 'Android', 'ios-device': 'iOS device', 'ios-simulator': 'iOS simulator' };
+
+  // Target name of a device, same rule as the server (appinstall.TargetOf).
+  function targetOf(d) {
+    if (!d) return '';
+    if (!PF.isIOS(d)) return 'android';
+    return (d.simulator || d.platform === 'simulator') ? 'ios-simulator' : 'ios-device';
+  }
+  function fmtSize(n) {
+    if (n >= 1 << 30) return (n / (1 << 30)).toFixed(1) + ' GB';
+    if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+
+  function renderLib() {
+    var ul = $('libList'), d = PF.selectedDevice(), tg = targetOf(d);
+    ul.innerHTML = '';
+    var m = $('libMsg');
+    m.hidden = !!lib.length; m.textContent = lib.length ? '' : 'The library is empty. Add an .apk, .ipa or a .zip (zip an .app).';
+    lib.forEach(function (e) {
+      var ok = !!tg && e.targets.indexOf(tg) >= 0;
+      var li = PF.el('li', ok || !tg ? '' : 'dim');
+      li.appendChild(PF.el('span', 'n', e.name));
+      li.appendChild(PF.el('span', 'sz', fmtSize(e.size)));
+      e.targets.forEach(function (t) { li.appendChild(PF.el('span', 'tg ' + t, TG_LABEL[t] || t)); });
+      var b = PF.el('button', 'btn sm', 'Install');
+      b.disabled = !ok;
+      b.title = !d ? 'Select a device first' : ok ? 'Install on ' + (d.name || d.id) : 'Not compatible with this device';
+      b.onclick = function () { installFromLib(e, b); };
+      var x = PF.el('button', 'btn sm danger', 'Remove');
+      x.onclick = function () { confirmRemoveLib(e); };
+      li.appendChild(b); li.appendChild(x);
+      ul.appendChild(li);
+    });
+  }
+
+  function loadLib() {
+    PF.api('GET', '/app-library').then(function (r) { lib = r || []; renderLib(); })
+      .catch(function (e) { $('libMsg').hidden = false; $('libMsg').textContent = 'Could not load the library.'; PF.toast(e.message); });
+  }
+
+  function installFromLib(e, btn) {
+    if (!PF.needDevice()) return;
+    var msg = $('installMsg'), id = PF.selectedId;
+    msg.hidden = false; msg.textContent = 'Installing ' + e.name + '...'; btn.disabled = true;
+    PF.api('POST', PF.dev('/install-from-library'), { id: e.id }).then(function () {
+      msg.textContent = 'Installed ' + e.name; PF.toast('Installed ' + e.name, true);
+      if (id === PF.selectedId) load();
+    }).catch(function (er) {
+      msg.textContent = 'Install failed';
+      if (er.code === 'UNSUPPORTED' || er.status === 501 || er.code === 'INCOMPATIBLE_PACKAGE') PF.toast(er.serverMessage || 'Cannot install this package here', true);
+      else PF.toast(er.message);
+    }).then(function () { renderLib(); });
+  }
+
+  function confirmRemoveLib(e) {
+    var m = PF.modal.open('Remove from library');
+    m.body.appendChild(PF.el('p', 'confirm-text', 'Remove ' + e.name + ' from the server library? Apps already installed on devices stay.'));
+    var row = PF.el('div', 'btn-row');
+    row.appendChild(PF.btn('Remove', 'danger', function () {
+      m.close();
+      PF.guard(PF.api('DELETE', '/app-library/' + e.id).then(function () { PF.toast('Removed ' + e.name, true); loadLib(); }));
+    }));
+    row.appendChild(PF.btn('Cancel', '', m.close));
+    m.body.appendChild(row);
+  }
+
+  function addToLib(file) {
+    if (!/\.(apk|ipa|zip)$/i.test(file.name)) { PF.toast('Choose an .apk, .ipa or .zip file (zip an .app)'); return; }
+    var msg = $('installMsg'), btn = $('libAddBtn');
+    msg.hidden = false; btn.disabled = true; msg.textContent = 'Uploading ' + file.name + ' 0%';
+    PF.upload('/app-library', 'file', file, function (f, phase) {
+      msg.textContent = phase === 'sent' ? 'Uploaded, checking ' + file.name + '...' : 'Uploading ' + file.name + ' ' + Math.round(f * 100) + '%';
+    }).then(function () {
+      msg.textContent = 'Added ' + file.name + ' to the library'; PF.toast('Added ' + file.name, true); loadLib();
+    }).catch(function (e) {
+      msg.textContent = 'Add failed'; PF.toast(e.serverMessage || e.message);
+    }).then(function () { btn.disabled = false; });
+  }
+  $('libAddBtn').addEventListener('click', function () { $('libFile').click(); });
+  $('libFile').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (f) addToLib(f);
+  });
+
   function load() {
+    loadLib();
     apps = [];
     $('appList').innerHTML = '';
     var d = PF.selectedDevice();
@@ -95,6 +184,7 @@
   }
 
   PF.loadApps = load;
+  loadLib(); // Apps is the default tab, so the library must not wait for a tab switch
   $('appSearch').addEventListener('input', render);
   $('appsRefresh').addEventListener('click', load);
   PF.hooks.onSelect.push(function () { if (!$('apps-tab').hidden) load(); });

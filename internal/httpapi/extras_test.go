@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"pocketlab/internal/applib"
 	"pocketlab/internal/config"
 	"pocketlab/internal/device"
 	"pocketlab/internal/registry"
@@ -234,5 +235,55 @@ func TestFeatureDepsMounted(t *testing.T) {
 		if rec.Body.String() != name {
 			t.Errorf("/%s not mounted: %d %q", name, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+type androidFull struct{ fullDev }
+
+func (a *androidFull) Info() device.Info {
+	return device.Info{ID: "full", Name: "Pixel", Platform: device.PlatformAndroid}
+}
+
+func TestInstallFromLibrary(t *testing.T) {
+	lib, err := applib.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	apk, err := lib.Add("a.apk", strings.NewReader("APKDATA"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipa, err := lib.Add("a.ipa", strings.NewReader("IPADATA"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &androidFull{}
+	reg := registry.New()
+	reg.AddDiscoverer(fullDisc{f})
+	if err := reg.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h := NewRouterWithDeps(reg, config.Config{Version: "test"}, Deps{AppLibrary: lib})
+	post := func(id string) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(map[string]string{"id": id})
+		return do(h, "POST", "/api/v1/devices/full/install-from-library", "application/json", string(b))
+	}
+	if rec := post(apk.ID); rec.Code != 200 || string(f.installed) != "APKDATA" || f.instPath != apk.File {
+		t.Fatalf("apk on android: %d %s installed=%q", rec.Code, rec.Body, f.installed)
+	}
+	f.installed = nil
+	if rec := post(ipa.ID); rec.Code != 409 || !strings.Contains(rec.Body.String(), "INCOMPATIBLE_PACKAGE") || f.installed != nil {
+		t.Fatalf("ipa on android: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post("000000000000"); rec.Code != 404 {
+		t.Fatalf("unknown id: %d", rec.Code)
+	}
+	// library routes are mounted
+	if rec := do(h, "GET", "/api/v1/app-library", "", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), apk.ID) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	// without a library the route says so
+	if rec := do(routerFor(t, f), "POST", "/api/v1/devices/full/install-from-library", "application/json", `{"id":"x"}`); rec.Code != 501 {
+		t.Fatalf("no library: %d", rec.Code)
 	}
 }

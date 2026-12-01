@@ -35,6 +35,7 @@ func (a *api) mountExtras(r chi.Router) {
 	r.Get("/clipboard", a.withDevice(a.getClipboard))
 	r.Post("/clipboard", a.withDevice(a.setClipboard))
 	r.Post("/install-app", a.withDevice(a.installApp))
+	r.Post("/install-from-library", a.withDevice(a.installFromLibrary))
 	r.Delete("/apps/{bundleId}", a.withDevice(a.uninstallApp))
 	r.Post("/permissions", a.withDevice(a.setPermission))
 	r.Get("/logs", a.withDevice(a.streamLogs))
@@ -305,6 +306,39 @@ func uploadExt(filename string, info device.Info) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("unsupported upload %q: use %s (zip an .app to upload it)", filepath.Base(filename), strings.Join(appinstall.UploadExts, ", "))
+}
+
+// installFromLibrary: POST /devices/{id}/install-from-library {"id": "<library id>"}.
+func (a *api) installFromLibrary(w http.ResponseWriter, r *http.Request, dev device.Device) {
+	inst, ok := dev.(device.AppInstaller)
+	if !ok {
+		unsupported(w, "install-app")
+		return
+	}
+	if a.library == nil {
+		writeErr(w, "UNSUPPORTED", http.StatusNotImplemented, "app library is not enabled")
+		return
+	}
+	var b struct {
+		ID string `json:"id"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	e, err := a.library.Get(strings.TrimSpace(b.ID))
+	if err != nil {
+		writeErr(w, "NOT_FOUND", http.StatusNotFound, "no such library entry")
+		return
+	}
+	info := dev.Info()
+	target := appinstall.TargetOf(info)
+	if !e.Supports(target.Name()) {
+		writeErr(w, "INCOMPATIBLE_PACKAGE", http.StatusConflict,
+			fmt.Sprintf("%s cannot be installed on %s (works on: %s)", e.Name, target, strings.Join(e.Targets, ", ")))
+		return
+	}
+	events.Info(fmt.Sprintf("install-app: installing library package %s on %s", e.Name, info.Name))
+	a.reportInstall(w, info.Name, e.Name, inst.InstallApp(r.Context(), e.File))
 }
 
 func (a *api) reportInstall(w http.ResponseWriter, name, what string, err error) {

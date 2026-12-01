@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"pocketlab/internal/agent"
+	"pocketlab/internal/applib"
 	"pocketlab/internal/brand"
 	"pocketlab/internal/config"
 	"pocketlab/internal/device"
@@ -40,6 +41,7 @@ type api struct {
 	cfg     config.Config
 	bridges *uia2.Manager
 	ios     *IOSControl
+	library *applib.Store
 
 	shutdown func()
 	stopping atomic.Bool
@@ -60,6 +62,7 @@ type Deps struct {
 	Web         http.Handler        // mounted at /web (Chrome/WebView automation over CDP)
 	Debug       http.Handler        // mounted at /debug (lldb debug sessions: attach, breakpoints, step, eval)
 	Crashes     http.Handler        // mounted at /devices/{id}/crashes (crash report list/read/delete)
+	AppLibrary  *applib.Store       // mounted at /app-library; enables POST /devices/{id}/install-from-library
 	Sims        http.Handler        // mounted at /simulators (iOS Simulator boot/shutdown/WDA)
 	WDABuild    http.Handler        // mounted at /ios/wda (in-app WebDriverAgent build: pre-flight, build, status, stream)
 	Bridges     *uia2.Manager       // UiAutomator2 bridge manager (enables /bridge routes)
@@ -75,7 +78,7 @@ func NewRouter(reg *registry.Registry, cfg config.Config) http.Handler {
 
 // NewRouterWithDeps builds the REST API and mounts the provided feature routers.
 func NewRouterWithDeps(reg *registry.Registry, cfg config.Config, deps Deps) http.Handler {
-	a := &api{reg: reg, cfg: cfg, bridges: deps.Bridges, ios: deps.IOS, shutdown: deps.Shutdown, life: deps.Lifecycle}
+	a := &api{reg: reg, cfg: cfg, bridges: deps.Bridges, ios: deps.IOS, library: deps.AppLibrary, shutdown: deps.Shutdown, life: deps.Lifecycle}
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(corsMiddleware)
@@ -121,6 +124,9 @@ func NewRouterWithDeps(reg *registry.Registry, cfg config.Config, deps Deps) htt
 			}
 			if deps.Debug != nil {
 				r.Mount("/debug", deps.Debug)
+			}
+			if deps.AppLibrary != nil {
+				r.Mount("/app-library", applib.Routes(deps.AppLibrary))
 			}
 			if deps.Sims != nil {
 				r.Mount("/simulators", deps.Sims)
