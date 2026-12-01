@@ -124,20 +124,30 @@ func RuntimeMajor(runtimeID string) (int, bool) {
 	return n, true
 }
 
-// runtimeKey picks the profile key for major: the exact major or the nearest
-// lower one.
+// runtimeKey picks the profile key for major: the exact major, else the
+// nearest lower one, else the nearest higher one. The higher fallback is safe
+// because labels that do not exist on the runtime are skipped and reported,
+// and the hard keep list still applies.
 func (p *Profile) runtimeKey(major int) (string, bool) {
-	best, bestN := "", -1
+	lower, lowerN := "", -1
+	higher, higherN := "", -1
 	for k := range p.Runtimes {
 		n, err := strconv.Atoi(k)
-		if err != nil || n > major {
+		if err != nil {
 			continue
 		}
-		if n > bestN {
-			best, bestN = k, n
+		if n <= major {
+			if n > lowerN {
+				lower, lowerN = k, n
+			}
+		} else if higherN < 0 || n < higherN {
+			higher, higherN = k, n
 		}
 	}
-	return best, bestN >= 0
+	if lowerN >= 0 {
+		return lower, true
+	}
+	return higher, higherN >= 0
 }
 
 // Plan is a resolved slimming plan for one runtime.
@@ -195,7 +205,7 @@ func (p *Profile) Resolve(runtimeID, preset string, groups []string) (Plan, erro
 	}
 	key, ok := p.runtimeKey(major)
 	if !ok {
-		return Plan{}, inputErr("slim: no profile for iOS %d (oldest supported is a lower major than any installed profile)", major)
+		return Plan{}, inputErr("slim: no profile for iOS %d (no runtime profiles installed)", major)
 	}
 	plan := Plan{Preset: preset, Version: p.Version, RuntimeKey: key}
 	seenL, seenA, seenG := map[string]bool{}, map[string]bool{}, map[string]bool{}

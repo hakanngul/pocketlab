@@ -129,8 +129,12 @@ func TestRuntimeKeyFallback(t *testing.T) {
 			t.Errorf("%s: key %q err %v, want %s", id, plan.RuntimeKey, err, want)
 		}
 	}
-	if _, err := p.Resolve("com.apple.CoreSimulator.SimRuntime.iOS-25-0", "", nil); err == nil {
-		t.Error("iOS 25 has no profile: want error")
+	if plan, err := p.Resolve("com.apple.CoreSimulator.SimRuntime.iOS-25-0", "", nil); err != nil || plan.RuntimeKey != "26" {
+		t.Errorf("iOS 25: want fallback to nearest higher key 26, got %q err %v", plan.RuntimeKey, err)
+	}
+	empty := &Profile{Version: 1, Presets: p.Presets, Groups: p.Groups, Runtimes: map[string]map[string]GroupDef{}}
+	if _, err := empty.Resolve("com.apple.CoreSimulator.SimRuntime.iOS-26-0", "", nil); err == nil {
+		t.Error("no profiles at all: want error")
 	}
 	if _, err := p.Resolve("com.apple.CoreSimulator.SimRuntime.watchOS-11-0", "", nil); err == nil {
 		t.Error("watchOS: want error")
