@@ -65,7 +65,7 @@ tap X Y | tap --text T [--index N] [--ocr] | tap --id RES_ID
 longpress X Y [--ms N]
 swipe X1 Y1 X2 Y2 [--ms N] | swipe up|down|left|right
 type "text"                   key home|back|enter|delete|volume_up|...
-apps [--filter T]             launch|stop|uninstall <bundle>     install <file.apk|.ipa|.app>
+apps [--filter T]             launch|stop|uninstall <bundle>     install <file.apk|.ipa|.zip|.app>
 open <url>                    ocr [--find T] [--exact] [--regex] [--case-sensitive] [--words]
 wait --text T | --id ID [--gone] [--ocr] [--timeout 10s]
 dsl <file.json|->             run <file.mob|file.json> [--project NAME]
@@ -137,7 +137,10 @@ is a hidden diagnostic that lists every launchd label with its memory, profile g
 - **dsl** posts the document to `POST /devices/{id}/dsl/execute` and prints one line per step.
 - **run** stores the script in a server-side test project (default `cli`, created on first use), runs
   it, and prints per-step results.
-- **install** uploads APK/IPA files; an `.app` directory is installed by path (server must be local).
+- **install** uploads `.apk`, `.ipa` and `.zip` files; an `.app` directory is installed by path (server must be local).
+  Per target: Android (device or emulator) takes `.apk`; an iOS device takes `.ipa` or `.app`; the iOS Simulator takes a
+  simulator `.app` only (an `.ipa` is a device build and is refused). A `.zip` must contain exactly one matching package
+  (`.apk`, `.ipa`, or an `.app` at the top level or under `Payload/`). Details: `docs/plans/app-install.md`.
 - **bridge** is UiAutomator2 on Android and WebDriverAgent on iOS; the server picks by platform.
 - **agent** starts `POST /ai/runs` (type `automation`) and streams events compactly: plain lines are
   thoughts, `▸ tool(args)` actions, `✓ done: ...` the result. Ctrl-C cancels the run on the server.

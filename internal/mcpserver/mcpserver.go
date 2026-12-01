@@ -222,7 +222,7 @@ func New(apiBaseURL, version string) *server.MCPServer {
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return c.text(ctx, "POST", devPath(req, "/dismiss-keyboard"), "")
 		})
-	s.AddTool(mcp.NewTool("install_app", mcp.WithDescription("Install an app package (.apk) that exists on the Pocketlab server machine"), id,
+	s.AddTool(mcp.NewTool("install_app", mcp.WithDescription("Install an app package that exists on the Pocketlab server machine: .apk (Android), .ipa (iOS device), .app directory (iOS device or simulator), or a .zip containing one. The iOS Simulator cannot install an .ipa; give it a simulator .app"), id,
 		mcp.WithString("path", mcp.Required(), mcp.Description("Local file path on the server machine"))),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return c.text(ctx, "POST", devPath(req, "/install-app"), jsonBody("path", req.GetString("path", "")))

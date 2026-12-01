@@ -40,10 +40,25 @@
     m.body.appendChild(row);
   }
 
+  // Mirrors the server rules (internal/appinstall): Android takes .apk, an iOS
+  // device takes .ipa, the simulator cannot run an .ipa. A .zip is checked by the server.
+  function installBlocker(name, d) {
+    var m = /\.(apk|ipa|zip)$/i.exec(name);
+    if (!m) return 'Choose an .apk, .ipa or .zip file (zip an .app to install it)';
+    var ext = m[1].toLowerCase();
+    if (!d || ext === 'zip') return '';
+    var ios = PF.isIOS(d), sim = ios && (d.simulator || d.platform === 'simulator');
+    if (!ios && ext === 'ipa') return 'An .ipa cannot be installed on Android';
+    if (ios && ext === 'apk') return 'An .apk cannot be installed on iOS';
+    if (sim && ext === 'ipa') return 'The iOS Simulator cannot run an .ipa (device build). Install a simulator .app, zipped.';
+    return '';
+  }
+
   function installApk(file) {
     var msg = $('installMsg'), btn = $('apkBtn');
     if (!PF.needDevice()) return;
-    if (!/\.apk$/i.test(file.name)) { PF.toast('Choose an .apk file'); return; }
+    var bad = installBlocker(file.name, PF.selectedDevice());
+    if (bad) { PF.toast(bad); return; }
     msg.hidden = false; btn.disabled = true;
     msg.textContent = 'Uploading ' + file.name + ' 0%';
     PF.upload(PF.dev('/install-app'), 'file', file, function (f, phase) {

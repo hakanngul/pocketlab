@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"pocketlab/internal/appinstall"
 	"pocketlab/internal/device"
 )
 
@@ -118,8 +119,15 @@ func (d *simDevice) OpenURL(ctx context.Context, url string) error {
 	return err
 }
 
+// InstallApp installs a simulator .app (or a .zip containing one). An .ipa is a
+// device build and is refused with an explanation.
 func (d *simDevice) InstallApp(ctx context.Context, localPath string) error {
-	_, err := d.run(ctx, "install", d.udid, localPath)
+	prep, err := appinstall.Prepare(localPath, appinstall.IOSSimulator)
+	if err != nil {
+		return fmt.Errorf("iossim: %w", err)
+	}
+	defer prep.Cleanup()
+	_, err = d.run(ctx, "install", d.udid, prep.Path)
 	return err
 }
 

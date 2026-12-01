@@ -107,10 +107,13 @@ Launch an app.`,
 
 Stop (terminate) an app.`,
 
-	"install": `Usage: pocketlab install <file.apk|file.ipa|dir.app>
+	"install": `Usage: pocketlab install <file.apk|file.ipa|file.zip|dir.app>
 
-Install an app. APK/IPA files are uploaded to the server. An .app bundle
-(directory) is installed from its path, so the server must run on this machine.`,
+Install an app. APK/IPA/ZIP files are uploaded to the server. An .app bundle
+(directory) is installed from its path, so the server must run on this machine.
+Android takes .apk; an iOS device takes .ipa or .app; the iOS Simulator takes a
+simulator .app only (an .ipa is a device build). A .zip must hold exactly one
+matching package.`,
 
 	"uninstall": `Usage: pocketlab uninstall <bundle-id|package>
 

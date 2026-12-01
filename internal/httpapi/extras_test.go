@@ -176,6 +176,28 @@ func TestInstallApp(t *testing.T) {
 	}
 }
 
+func TestInstallAppUploadExtension(t *testing.T) {
+	up := func(name string) (*fullDev, int) {
+		f := &fullDev{}
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", name)
+		_, _ = fw.Write([]byte("X"))
+		_ = mw.Close()
+		rec := do(routerFor(t, f), "POST", "/api/v1/devices/full/install-app", mw.FormDataContentType(), buf.String())
+		return f, rec.Code
+	}
+	if f, code := up("My App.ZIP"); code != 200 || !strings.HasSuffix(f.instPath, ".zip") {
+		t.Fatalf("zip: %d path=%q", code, f.instPath)
+	}
+	if f, code := up("a.ipa"); code != 200 || !strings.HasSuffix(f.instPath, ".ipa") {
+		t.Fatalf("ipa: %d path=%q", code, f.instPath)
+	}
+	if _, code := up("evil.sh"); code != 400 {
+		t.Fatalf("sh upload: want 400, got %d", code)
+	}
+}
+
 func TestExtrasUnsupported(t *testing.T) {
 	h := routerFor(t, &stubDev{})
 	base := "/api/v1/devices/d1"

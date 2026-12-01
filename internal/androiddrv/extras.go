@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"pocketlab/internal/appinstall"
 	"pocketlab/internal/device"
 )
 
@@ -164,21 +164,17 @@ func (d *androidDevice) GetClipboard(ctx context.Context) (string, error) {
 	return out, nil
 }
 
-// InstallApp installs an .apk with `adb install -r`.
+// InstallApp installs an .apk (or a .zip containing exactly one) with
+// `adb install -r`. Emulators and real devices go through the same path.
 func (d *androidDevice) InstallApp(ctx context.Context, localPath string) error {
-	if !strings.HasSuffix(strings.ToLower(localPath), ".apk") {
-		return errors.New("androiddrv: install path must end in .apk")
-	}
-	st, err := os.Stat(localPath)
+	prep, err := appinstall.Prepare(localPath, appinstall.Android)
 	if err != nil {
-		return fmt.Errorf("androiddrv: apk: %w", err)
+		return fmt.Errorf("androiddrv: %w", err)
 	}
-	if st.IsDir() {
-		return errors.New("androiddrv: apk path is a directory")
-	}
+	defer prep.Cleanup()
 	ctx, cancel := withTimeout(ctx, installTimeout)
 	defer cancel()
-	out, err := d.run(ctx, "install", "-r", localPath)
+	out, err := d.run(ctx, "install", "-r", prep.Path)
 	if err != nil {
 		return err
 	}

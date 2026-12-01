@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/danielpaulus/go-ios/ios"
 	"github.com/danielpaulus/go-ios/ios/installationproxy"
 	"github.com/danielpaulus/go-ios/ios/zipconduit"
 
+	"pocketlab/internal/appinstall"
 	"pocketlab/internal/device"
 )
 
@@ -48,32 +47,18 @@ var (
 	}
 )
 
-// validateInstallPath accepts a .ipa file or a .app directory.
-func validateInstallPath(p string) error {
-	st, err := os.Stat(p)
-	if err != nil {
-		return fmt.Errorf("iosdrv: app not found: %w", err)
-	}
-	lower := strings.ToLower(strings.TrimRight(p, "/"))
-	switch {
-	case st.IsDir() && strings.HasSuffix(lower, ".app"):
-		return nil
-	case !st.IsDir() && strings.HasSuffix(lower, ".ipa"):
-		return nil
-	}
-	return errors.New("iosdrv: iOS install needs a .ipa file or a .app directory")
-}
-
-// InstallApp installs a signed .ipa or .app onto the device through zipconduit
-// (the same mechanism used for the WebDriverAgent runner). The app must be
-// signed for this device.
+// InstallApp installs a signed .ipa, a .app directory, or a .zip containing
+// one of them onto the device through zipconduit (the same mechanism used for
+// the WebDriverAgent runner). The app must be signed for this device.
 func (d *iosDevice) InstallApp(ctx context.Context, localPath string) error {
-	if err := validateInstallPath(localPath); err != nil {
-		return err
+	prep, err := appinstall.Prepare(localPath, appinstall.IOSDevice)
+	if err != nil {
+		return fmt.Errorf("iosdrv: %w", err)
 	}
+	defer prep.Cleanup()
 	cctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
-	_, err := runCtx(cctx, func() (struct{}, error) { return struct{}{}, sendInstall(d.entry, localPath) })
+	_, err = runCtx(cctx, func() (struct{}, error) { return struct{}{}, sendInstall(d.entry, prep.Path) })
 	return err
 }
 

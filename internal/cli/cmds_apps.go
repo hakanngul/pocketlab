@@ -97,7 +97,7 @@ func cmdInstall(c *call) error {
 		return err
 	}
 	if len(pos) != 1 {
-		return usagef("usage: pocketlab install <file.apk|.ipa|.app>")
+		return usagef("usage: pocketlab install <file.apk|.ipa|.zip|.app>")
 	}
 	path, err := filepath.Abs(pos[0])
 	if err != nil {

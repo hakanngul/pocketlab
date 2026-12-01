@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pocketlab/internal/appinstall"
 	"pocketlab/internal/device"
 	"pocketlab/internal/events"
 )
@@ -232,17 +234,13 @@ func (a *api) installApp(w http.ResponseWriter, r *http.Request, dev device.Devi
 		writeErr(w, "BAD_REQUEST", http.StatusBadRequest, "expected multipart form with a 'file' field or JSON {path}: "+err.Error())
 		return
 	}
-	pattern := "pocketlab-*.apk"
-	if dev.Info().Platform == device.PlatformIOS {
-		pattern = "pocketlab-*.ipa"
-	}
-	tmp, err := os.CreateTemp("", pattern)
-	if err != nil {
-		writeErr(w, "INTERNAL", http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
+	var tmp *os.File
+	defer func() {
+		if tmp != nil {
+			_ = os.Remove(tmp.Name())
+			_ = tmp.Close()
+		}
+	}()
 	got := false
 	for {
 		part, perr := mr.NextPart()
@@ -255,6 +253,16 @@ func (a *api) installApp(w http.ResponseWriter, r *http.Request, dev device.Devi
 		}
 		if part.FormName() != "file" {
 			continue
+		}
+		ext, eerr := uploadExt(part.FileName(), dev.Info())
+		if eerr != nil {
+			writeErr(w, "BAD_REQUEST", http.StatusBadRequest, eerr.Error())
+			return
+		}
+		tmp, err = os.CreateTemp("", "pocketlab-*"+ext)
+		if err != nil {
+			writeErr(w, "INTERNAL", http.StatusInternalServerError, err.Error())
+			return
 		}
 		n, cerr := io.Copy(tmp, io.LimitReader(part, maxAPKSize+1))
 		if cerr != nil {
@@ -278,6 +286,25 @@ func (a *api) installApp(w http.ResponseWriter, r *http.Request, dev device.Devi
 	}
 	events.Info("install-app: installing uploaded package on " + name)
 	a.reportInstall(w, name, "uploaded package", inst.InstallApp(r.Context(), tmp.Name()))
+}
+
+// uploadExt returns the temp-file extension for an uploaded package: the
+// uploaded file's own extension (.apk, .ipa or .zip), or a platform default
+// when the client sent no name.
+func uploadExt(filename string, info device.Info) (string, error) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == "" {
+		if info.Platform == device.PlatformIOS {
+			return ".ipa", nil
+		}
+		return ".apk", nil
+	}
+	for _, e := range appinstall.UploadExts {
+		if ext == e {
+			return ext, nil
+		}
+	}
+	return "", fmt.Errorf("unsupported upload %q: use %s (zip an .app to upload it)", filepath.Base(filename), strings.Join(appinstall.UploadExts, ", "))
 }
 
 func (a *api) reportInstall(w http.ResponseWriter, name, what string, err error) {
